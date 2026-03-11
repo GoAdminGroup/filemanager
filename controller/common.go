@@ -89,6 +89,7 @@ func (h *Handler) preview(ctx *context.Context, content template2.HTML, relative
 
 	h.HTML(ctx, types.Panel{
 		Content: alert + comp.Box().
+			SetStyle("overflow-x: auto;").
 			SetBody(content).
 			SetHeader(table.GetDataTableHeader()).
 			SetNoPadding().
