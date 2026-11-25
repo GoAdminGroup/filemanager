@@ -4,6 +4,7 @@ import (
 	template2 "html/template"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -132,6 +133,30 @@ func GetUrl(prefix string, suffix string) string {
 	return config.Url("/fm/" + prefix + suffix)
 }
 
+// sortFiles 按列排序文件列表（name/size/modify_time），order 为 asc 或 desc。
+func sortFiles(files models.Files, field, order string) {
+	asc := order != "desc"
+	sort.SliceStable(files, func(i, j int) bool {
+		switch field {
+		case "modify_time":
+			if asc {
+				return files[i].LastModified < files[j].LastModified
+			}
+			return files[i].LastModified > files[j].LastModified
+		case "size":
+			if asc {
+				return files[i].Size < files[j].Size
+			}
+			return files[i].Size > files[j].Size
+		default: // name
+			if asc {
+				return files[i].Name < files[j].Name
+			}
+			return files[i].Name > files[j].Name
+		}
+	})
+}
+
 func (h *Handler) tablePanel(ctx *context.Context, files models.Files, err error) types.Panel {
 	comp := template.Default()
 	path, _ := url.QueryUnescape(ctx.Query("path"))
@@ -139,6 +164,11 @@ func (h *Handler) tablePanel(ctx *context.Context, files models.Files, err error
 	param := parameter.GetParam(ctx.Request.URL, defaultPageSize)
 	total := len(files)
 	prefix := h.Prefix(ctx)
+
+	// 点击列头排序（GoAdmin 通过 __sort / __sort_type 传参）
+	if param.SortField == "name" || param.SortField == "size" || param.SortField == "modify_time" {
+		sortFiles(files, param.SortField, param.SortType)
+	}
 
 	if len(files) > param.PageSizeInt {
 		if len(files) > param.PageSizeInt*param.PageInt {
@@ -305,9 +335,9 @@ func (h *Handler) tablePanel(ctx *context.Context, files models.Files, err error
 	btnHTML, btnsJs := btns.Content()
 
 	thead := types.Thead{
-		{Head: language.Get("filename"), Field: "name"},
-		{Head: language.Get("size"), Field: "size"},
-		{Head: language.Get("last modify time"), Field: "modify_time"},
+		{Head: language.Get("filename"), Field: "name", Sortable: true},
+		{Head: language.Get("size"), Field: "size", Sortable: true},
+		{Head: language.Get("last modify time"), Field: "modify_time", Sortable: true},
 	}
 
 	if h.hasOperation() {
@@ -329,6 +359,7 @@ func (h *Handler) tablePanel(ctx *context.Context, files models.Files, err error
 		SetNoAction().
 		SetHideRowSelector(true).
 		SetInfoList(list).
+		SetSortUrl(param.GetFixedParamStrWithoutSort()).
 		SetThead(thead)
 
 	return h.panel(ctx, path, err, table, total, defaultPageSize)
